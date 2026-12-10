@@ -1,0 +1,22 @@
+# Dependencies and generated build output
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Deployment and editor files
+.vercel/
+.DS_Store
+.idea/
+.vscode/
+
+# Supabase local state
+supabase/.temp/
