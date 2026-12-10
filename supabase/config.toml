@@ -1,0 +1,19 @@
+project_id = "etatix"
+
+[functions.etx-create-order]
+# Public guest checkout validates all input and uses a server-side service role.
+verify_jwt = false
+
+[functions.etx-my-tickets]
+verify_jwt = true
+
+[functions.etx-checkin]
+verify_jwt = true
+
+[functions.etx-midtrans-webhook]
+# Midtrans cannot attach a Supabase user JWT; verify the provider signature in the function.
+verify_jwt = false
+
+[functions.etx-guest-order-status]
+# Public endpoint requires a 256-bit guest access token in the request body.
+verify_jwt = false
