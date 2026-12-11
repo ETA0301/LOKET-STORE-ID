@@ -188,11 +188,51 @@ export default function AdminDashboard() {
   }
 
   async function deleteTicketType(t: TicketType) {
-    if (t.quantity_reserved || t.quantity_sold) { notify('Kategori ini sudah memiliki pesanan/penjualan. Nonaktifkan kategori agar riwayat transaksi tetap aman.', 'error'); return; }
-    if (!confirm(`Hapus kategori tiket "${t.name}"?`)) return;
-    setBusy(t.id); notify('Menghapus kategori…');
-    try { const sb = createClient(); const { error } = await sb.from('etx_ticket_types').delete().eq('id', t.id); if (error) throw error; notify('Kategori tiket dihapus.', 'success'); await load(); }
-    catch (e) { notify(errText(e, 'Gagal menghapus kategori tiket.'), 'error'); } finally { setBusy(''); }
+    if (!confirm(
+      `Hapus kategori tiket "${t.name}"?\n\n` +
+      'Jika kategori sudah memiliki riwayat transaksi atau tiket terbit, ' +
+      'kategori akan dinonaktifkan dan riwayat pembeli tetap aman.\n\n' +
+      'Lanjutkan?'
+    )) return;
+
+    setBusy(t.id);
+    notify('Memproses kategori tiket…');
+
+    try {
+      const sb = createClient();
+      const { data, error } = await sb.rpc('etx_remove_ticket_type', {
+        p_ticket_type_id: t.id,
+      });
+
+      if (error) throw error;
+
+      const result = data as {
+        success?: boolean;
+        action?: 'deleted' | 'archived';
+        message?: string;
+      } | null;
+
+      if (!result?.success) {
+        throw new Error(result?.message || 'Proses kategori tiket gagal.');
+      }
+
+      if (result.action === 'archived') {
+        notify(
+          result.message || 'Kategori dinonaktifkan. Riwayat transaksi tetap aman.',
+          'success'
+        );
+      } else if (result.action === 'deleted') {
+        notify(result.message || 'Kategori tiket berhasil dihapus.', 'success');
+      } else {
+        notify('Kategori tiket berhasil diproses.', 'success');
+      }
+
+      await load();
+    } catch (e) {
+      notify(errText(e, 'Gagal memproses kategori tiket.'), 'error');
+    } finally {
+      setBusy('');
+    }
   }
 
   async function reviewApplication(id: string, decision: 'approved' | 'rejected') {
@@ -603,7 +643,7 @@ export default function AdminDashboard() {
                     <div className="admin-ticket-actions">
                       <button className="btn secondary" disabled={!!busy} onClick={() => void editTicketType(t)}>Edit</button>
                       <button className="btn secondary" disabled={!!busy} onClick={() => void toggleTicketType(t)}>{t.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
-                      <button className="btn admin-danger" disabled={!!busy || !!(t.quantity_reserved || t.quantity_sold)} onClick={() => void deleteTicketType(t)}>Hapus</button>
+                      <button className="btn admin-danger" disabled={!!busy} onClick={() => void deleteTicketType(t)}>Hapus</button>
                     </div>
                   </article>
                 ))}
