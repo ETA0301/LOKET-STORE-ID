@@ -228,17 +228,38 @@ export default function OrganizerDashboard() {
   }
 
   async function deleteTicketType(t: TicketTypeRow) {
-    if (t.quantity_reserved || t.quantity_sold) { setRowNotice('Kategori ini sudah memiliki pesanan/penjualan. Nonaktifkan agar riwayat tetap aman.'); return; }
-    if (!confirm(`Hapus kategori tiket "${t.name}"?`)) return;
-    setRowBusy(t.id); setRowNotice('');
+    const confirmed = confirm(
+      `Hapus kategori tiket "${t.name}"?\n\n` +
+      'Jika kategori sudah memiliki riwayat pesanan atau tiket terbit, ' +
+      'kategori akan dinonaktifkan agar riwayat transaksi tetap aman.\n\n' +
+      'Lanjutkan?'
+    );
+    if (!confirmed) return;
+
+    setRowBusy(t.id);
+    setRowNotice('');
+
     try {
       const sb = createClient();
-      const { error } = await sb.from('etx_ticket_types').delete().eq('id', t.id);
+      const { error } = await sb.rpc('etx_remove_ticket_type', {
+        p_ticket_type_id: t.id,
+      });
+
       if (error) throw error;
-      setRowNotice('Kategori tiket dihapus.');
+
+      setRowNotice(
+        'Permintaan berhasil diproses. Kategori yang memiliki riwayat transaksi akan dinonaktifkan; kategori tanpa riwayat akan dihapus.'
+      );
       await loadEvents(selected);
-    } catch (err) { setRowNotice(err instanceof Error ? err.message : 'Gagal menghapus kategori.'); }
-    finally { setRowBusy(''); }
+    } catch (err) {
+      setRowNotice(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memproses penghapusan kategori tiket.'
+      );
+    } finally {
+      setRowBusy('');
+    }
   }
 
   async function submitForReview(eventId: string) {
@@ -413,7 +434,7 @@ export default function OrganizerDashboard() {
                               <span style={{ marginLeft: 8 }}>
                                 <button type="button" className="btn secondary" style={{ fontSize: 11, padding: '3px 8px', minHeight: 'auto', display: 'inline-flex' }} onClick={() => editTicketType(t)}>Edit</button>
                                 <button type="button" className="btn secondary" style={{ fontSize: 11, padding: '3px 8px', minHeight: 'auto', display: 'inline-flex', marginLeft: 4 }} onClick={() => void toggleTicketType(t)}>{t.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
-                                <button type="button" className="btn admin-danger" style={{ fontSize: 11, padding: '3px 8px', minHeight: 'auto', display: 'inline-flex', marginLeft: 4 }} disabled={!!(t.quantity_reserved || t.quantity_sold)} onClick={() => void deleteTicketType(t)}>Hapus</button>
+                                <button type="button" className="btn admin-danger" style={{ fontSize: 11, padding: '3px 8px', minHeight: 'auto', display: 'inline-flex', marginLeft: 4 }} disabled={!!rowBusy} onClick={() => void deleteTicketType(t)}>Hapus</button>
                               </span>
                             )}
                           </li>
