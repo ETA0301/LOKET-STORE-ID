@@ -1,6 +1,42 @@
 # CHANGELOG — LOKET STORE Premium Final Updated
 
-**Versi:** Premium Final Updated (10 Desember 2026 — audit independen kedua)
+**Versi:** Premium Final Updated + Audit Independen Ketiga (11 Desember 2026)
+
+---
+
+## Audit Independen Ketiga (11 Desember 2026) — Perbaikan Bug Fungsional
+
+Audit menyeluruh ketiga terhadap seluruh source code (app, components, lib, middleware, 5 Edge Functions, dan 15 migration SQL). Ditemukan dan diperbaiki tiga bug:
+
+### Kritis
+- **FIX-001 — RPC `etx_remove_ticket_type` tidak pernah didefinisikan.** Tombol "Hapus kategori tiket" di `/admin` dan `/organizer` memanggil `sb.rpc('etx_remove_ticket_type', ...)`, tetapi fungsi tersebut tidak ada di migration 001–015. Klik tombol → error "function not found" dan fitur safe-archive (nonaktifkan kategori ber-riwayat, hapus yang tanpa riwayat) tidak jalan.
+  - **Perbaikan:** Migration `202612110016_safe_ticket_type_removal_and_event_edit.sql` mendefinisikan `etx_remove_ticket_type(uuid)` — SECURITY DEFINER, cek Super Admin ATAU organizer owner/manager, kunci baris `FOR UPDATE`, arsipkan (`is_active=false`) bila ada `etx_order_items`/`etx_issued_tickets`, hapus bila tidak. Audit log dicatat untuk kedua aksi.
+
+### Fungsional
+- **FIX-002 — Organizer "Edit event" gagal untuk event berstatus `published`.** `saveEventEdit` melakukan UPDATE langsung pada `etx_events`, tetapi RLS `etx_event_member_update` (migration 013) WITH CHECK hanya mengizinkan `status in ('draft','pending_review','cancelled','completed')`. Event `published` ditolak → "Gagal mengedit event." Padahal UI menampilkan tombol Edit untuk event published.
+  - **Perbaikan:** Migration 016 menambah RPC `etx_organizer_update_event_content(...)` — SECURITY DEFINER, cek organizer owner/manager, hanya memperbaruh field konten (title, description, category, city, venue_name, address), menolak event `archived`. `saveEventEdit` di `/organizer` kini memanggil RPC ini, sehingga edit berfungsi untuk semua status non-archived. Field status/organizer_id/slug/schedule/cover/purchase_* tetap diatur oleh RLS & trigger `etx_guard_event_purchase_settings` yang sudah ada.
+- **FIX-003 — Redundant refetch saat organizer berganti organisasi.** `load` `useCallback` di `/organizer` memiliki dependency `[loadEvents, selected]`, sehingga setiap ganti dropdown organisasi me-recreate `load` → `useEffect(load)` re-run → seluruh daftar member + event di-fetch ulang (kelas bug yang sama dengan BUG-003 yang sudah diperbaiki untuk admin, tetapi masih tersisa di organizer).
+  - **Perbaikan:** `selected` dihapus dari dependency; pemilihan aktif dibaca via `selectedRef` (useRef). `load` kini stabil dan hanya berjalan sekali saat mount. `choose(id)` mengatur ref + state + memanggil `loadEvents(id)` langsung.
+
+### Verifikasi
+- `npx tsc --noEmit` → **PASS** (0 error).
+- `npx eslint .` → **PASS** (0 error, 8 warning `@next/next/no-img-element` yang sudah ada — `<img>` untuk blob:URL preview & SVG internal, disengaja).
+- `npx next build` → **PASS**, 16 routes, middleware 95.4 kB, First Load JS shared 103 kB.
+- Sanity check SQL migration 016: 2 function body (`$$` balanced), 2 `revoke all`, 2 `grant execute`.
+- **Tidak diverifikasi:** eksekusi migration 016 di Supabase live (butuh project aktif), typecheck Deno Edge Functions (Deno CLI tidak tersedia — Edge Functions tidak diubah pada rilis ini).
+
+### File yang Diubah
+| File | Perubahan |
+|---|---|
+| `supabase/migrations/202612110016_safe_ticket_type_removal_and_event_edit.sql` | **Baru** — dua RPC `etx_remove_ticket_type` + `etx_organizer_update_event_content` |
+| `app/organizer/page.tsx` | `saveEventEdit` → RPC; `deleteTicketType` → tampilkan `result.message` spesifik; `load`/`choose` → `selectedRef` (hapus dep `selected`) |
+| `README.md`, `CHANGELOG.md`, `DEPLOYMENT-GUIDE.md` | Daftar migration diperbarui ke 001 → 016 |
+
+Semua perubahan **additive** — tidak ada tabel/kolom di-rename atau dihapus, tidak ada fitur lama yang dihilangkan.
+
+---
+
+**Versi sebelumnya:** Premium Final Updated (10 Desember 2026 — audit independen kedua)
 
 ---
 
@@ -176,7 +212,7 @@ Semua perubahan bersifat **additive** — tidak ada fitur lama yang dihapus, tid
 9. Set env var baru: `NEXT_PUBLIC_SITE_URL` (canonical URL untuk SEO).
 
 ### Untuk project baru:
-1. Jalankan migration 001 → 015 berurutan.
+1. Jalankan migration 001 → 016 berurutan.
 2. Ikuti `DEPLOYMENT-GUIDE.md`.
 
 ---
