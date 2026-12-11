@@ -301,7 +301,7 @@ select public.etx_mark_order_paid('ORDER_UUID', 'midtrans', 'TRANSACTION_ID', '{
 
 ## Checklist Sebelum Go-Live
 
-- [ ] Migration 001-015 dijalankan di production Supabase.
+- [ ] Migration 001-016 dijalankan di production Supabase.
 - [ ] pg_cron aktif dan job `etx-expire-pending-orders` berjalan.
 - [ ] Bootstrap admin pertama via SQL.
 - [ ] Semua 5 Edge Functions di-deploy.
