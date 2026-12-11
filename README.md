@@ -14,7 +14,7 @@ Marketplace tiket multi-organizer dengan katalog event, checkout Midtrans Snap, 
 | `components/` | `site-header.tsx` (header + bottom nav, auth-aware, logout) |
 | `lib/` | Klien Supabase (browser/server) + helper error & gambar aman |
 | `middleware.ts` | Menyegarkan sesi Supabase untuk halaman yang butuh login |
-| `supabase/migrations/` | Skema database — **001 → 015 berurutan** |
+| `supabase/migrations/` | Skema database — **001 → 016 berurutan** |
 | `supabase/functions/` | Edge Functions: `etx-create-order`, `etx-guest-order-status`, `etx-midtrans-webhook`, `etx-checkin`, `etx-my-tickets` |
 
 ## 1. Menjalankan secara lokal
@@ -44,8 +44,10 @@ SQL Editor → jalankan satu per satu, berurutan:
 202611250001 → 002 → 003 → 004 → 005 → 006 →
 202611300007 → 202611300008 → 202612010009 →
 202612020010 → 202612050011 → 202612100012 →
-202612100013 → 202612100014 → 202612100015
+202612100013 → 202612100014 → 202612100015 → 202612110016
 ```
+
+> **Migration 016 wajib** agar tombol "Hapus kategori tiket" (admin & organizer) dan "Edit event" organizer berfungsi. Migration ini mendefinisikan dua RPC (`etx_remove_ticket_type`, `etx_organizer_update_event_content`) yang dirujuk frontend tetapi belum ada di 001–015.
 
 Untuk database yang sudah berisi data: **backup dulu**, lalu hanya jalankan migration yang belum pernah diterapkan.
 
