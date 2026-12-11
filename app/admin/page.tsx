@@ -1,6 +1,4 @@
 
-  </main>;
-}
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type CSSProperties } from 'react';
