@@ -43,6 +43,11 @@ export default function OrganizerDashboard() {
   const [rowNotice, setRowNotice] = useState('');
   const [rowBusy, setRowBusy] = useState('');
   const coverUrlRef = useRef<string | null>(null);
+  // Tracks the active organizer id without re-creating the `load` callback on every
+  // selection change. Without this, `load` depended on `selected`, so switching the
+  // organizer dropdown re-ran the mount effect and refetched the entire member list
+  // plus events (the same redundant-refetch class as the admin BUG-003).
+  const selectedRef = useRef('');
 
   const notify = (text: string, kind: 'info' | 'success' | 'error' = 'info') => { setNotice(text); setNoticeKind(kind); };
 
@@ -72,17 +77,22 @@ export default function OrganizerDashboard() {
       const rows = (data || []) as unknown as Membership[];
       setMembers(rows);
       if (rows.length) {
-        const active = selected && rows.some(x => x.organizer_id === selected) ? selected : rows[0].organizer_id;
+        // Keep the current selection if it is still valid; otherwise default to the
+        // first membership. Reads from a ref so this callback stays stable.
+        const current = selectedRef.current;
+        const active = current && rows.some(x => x.organizer_id === current) ? current : rows[0].organizer_id;
+        selectedRef.current = active;
         setSelected(active);
         await loadEvents(active);
       } else { setEvents([]); setTickets({}); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Tidak dapat memuat dashboard.'); }
     finally { setLoading(false); }
-  }, [loadEvents, selected]);
+  }, [loadEvents]);
 
   useEffect(() => { void load(); }, [load]);
 
   async function choose(id: string) {
+    selectedRef.current = id;
     setSelected(id); setLoading(true); setError('');
     try { await loadEvents(id); } catch (e) { setError(e instanceof Error ? e.message : 'Gagal memuat event.'); }
     finally { setLoading(false); }
@@ -151,15 +161,19 @@ export default function OrganizerDashboard() {
     setSaving(true); notify('Memperbarui event…');
     try {
       const sb = createClient();
-      const { error } = await sb.from('etx_events').update({
-        title: eventEditForm.title.trim(),
-        city: eventEditForm.city.trim() || null,
-        venue_name: eventEditForm.venue.trim() || null,
-        address: eventEditForm.address.trim() || null,
-        category: eventEditForm.category.trim() || null,
-        description: eventEditForm.description.trim() || null,
-        updated_at: new Date().toISOString(),
-      }).eq('id', editingEvent.id);
+      // Route through the SECURITY DEFINER content RPC so edits succeed for
+      // published / pending_review / completed events too. A direct UPDATE on
+      // etx_events is blocked by the etx_event_member_update WITH CHECK, which
+      // only permits status in ('draft','pending_review','cancelled','completed').
+      const { error } = await sb.rpc('etx_organizer_update_event_content', {
+        p_event_id: editingEvent.id,
+        p_title: eventEditForm.title,
+        p_description: eventEditForm.description,
+        p_category: eventEditForm.category,
+        p_city: eventEditForm.city,
+        p_venue_name: eventEditForm.venue,
+        p_address: eventEditForm.address,
+      });
       if (error) throw error;
       setEditingEvent(null);
       notify('Detail event berhasil diperbarui.', 'success');
@@ -241,14 +255,27 @@ export default function OrganizerDashboard() {
 
     try {
       const sb = createClient();
-      const { error } = await sb.rpc('etx_remove_ticket_type', {
+      const { data, error } = await sb.rpc('etx_remove_ticket_type', {
         p_ticket_type_id: t.id,
       });
 
       if (error) throw error;
 
+      const result = data as {
+        success?: boolean;
+        action?: 'deleted' | 'archived';
+        message?: string;
+      } | null;
+
+      if (!result?.success) {
+        throw new Error(result?.message || 'Proses kategori tiket gagal.');
+      }
+
       setRowNotice(
-        'Permintaan berhasil diproses. Kategori yang memiliki riwayat transaksi akan dinonaktifkan; kategori tanpa riwayat akan dihapus.'
+        result.message
+          || (result.action === 'archived'
+            ? 'Kategori dinonaktifkan. Riwayat transaksi tetap aman.'
+            : 'Kategori tiket berhasil dihapus.')
       );
       await loadEvents(selected);
     } catch (err) {
